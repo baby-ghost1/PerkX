@@ -1,0 +1,1082 @@
+// PerkX data model. All monetary values are integer paise (INR * 100).
+// Timestamps are stored as UTC. See DATABASE.md for invariants and indexes.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  SELLER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum SellerKycStatus {
+  NOT_STARTED
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum CouponStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  PUBLISHED
+  RESERVED
+  SOLD
+  DELIVERED
+  COMPLETED
+  DISPUTED
+  REFUNDED
+  EXPIRED
+  WITHDRAWN
+  SUSPENDED
+}
+
+enum CouponType {
+  PERCENT_DISCOUNT
+  FLAT_DISCOUNT
+  CASHBACK
+  FREEBIE
+  GIFT_VOUCHER
+  OTHER
+}
+
+enum EligibilityType {
+  ALL_CUSTOMERS
+  NEW_CUSTOMERS
+  SELECTED_CUSTOMERS
+  BANK_OFFER
+  OTHER
+}
+
+enum ListingStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  CLOSED
+}
+
+enum ProofKind {
+  SCREENSHOT
+  PDF
+  EMAIL
+  OTHER
+}
+
+enum VerificationDecision {
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
+  SUSPENDED
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum RiskCheckSeverity {
+  INFO
+  WARNING
+  BLOCKER
+}
+
+enum OrderStatus {
+  CREATED
+  RESERVED
+  PAYMENT_PENDING
+  PAYMENT_FAILED
+  PAYMENT_CONFIRMED
+  DELIVERY_PENDING
+  DELIVERED
+  DISPUTED
+  COMPLETED
+  REFUND_PENDING
+  REFUNDED
+  CANCELLED
+  SETTLEMENT_ELIGIBLE
+  SETTLED
+}
+
+enum ReservationStatus {
+  ACTIVE
+  RELEASED
+  CONSUMED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  CREATED
+  PENDING
+  CAPTURED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentProvider {
+  SANDBOX
+  RAZORPAY
+}
+
+enum PaymentProviderEventStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  PROCESSING
+  PROCESSED
+  REJECTED
+  FAILED
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED_BUYER
+  RESOLVED_SELLER
+  CLOSED
+}
+
+enum SettlementStatus {
+  NOT_ELIGIBLE
+  ON_HOLD
+  ELIGIBLE
+  PROCESSING
+  PAID
+  FAILED
+}
+
+enum PayoutStatus {
+  CREATED
+  PROCESSING
+  PAID
+  FAILED
+}
+
+enum LedgerAccountType {
+  ASSET
+  LIABILITY
+  INCOME
+  EXPENSE
+  EQUITY
+}
+
+enum LedgerNormalBalance {
+  DEBIT
+  CREDIT
+}
+
+enum LedgerTransactionType {
+  PAYMENT_CAPTURED
+  REFUND_ISSUED
+  SELLER_PAYOUT
+  REVERSAL
+  ADJUSTMENT
+}
+
+enum NotificationType {
+  LISTING_APPROVED
+  LISTING_REJECTED
+  LISTING_NEEDS_CHANGES
+  ORDER_PAID
+  ORDER_DELIVERED
+  ORDER_COMPLETED
+  PAYMENT_FAILED
+  DISPUTE_OPENED
+  DISPUTE_RESOLVED
+  REFUND_PROCESSED
+  SETTLEMENT_ELIGIBLE
+  SETTLEMENT_PAID
+  SECURITY
+  SYSTEM
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  HIDDEN
+  PENDING
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+enum PriceQuoteType {
+  SELLER_SUGGESTION
+  BUYER_CHECKOUT
+}
+
+enum PriceSource {
+  SELLER_INITIAL
+  SELLER_UPDATE
+  SYSTEM
+}
+
+enum PolicyType {
+  BRAND_BLOCK
+  TYPE_BLOCK
+  KEYWORD_BLOCK
+}
+
+model User {
+  id                   String      @id @default(uuid()) @db.Uuid
+  email                String      @unique
+  passwordHash         String
+  name                 String
+  phone                String?     @unique
+  status               UserStatus  @default(PENDING_VERIFICATION)
+  emailVerifiedAt      DateTime?
+  phoneVerifiedAt      DateTime?
+  mfaEnabled           Boolean     @default(false)
+  mfaSecretEncrypted   String?
+  lastLoginAt          DateTime?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+  deletedAt            DateTime?
+
+  roles               UserRole[]
+  profile             UserProfile?
+  sellerProfile       SellerProfile?
+  sessions            UserSession[]
+  emailTokens         EmailVerificationToken[]
+  passwordResetTokens PasswordResetToken[]
+  coupons             Coupon[]                @relation("CouponSeller")
+  purchases           Order[]                 @relation("OrderBuyer")
+  sales               Order[]                 @relation("OrderSeller")
+  reservations        CouponReservation[]
+  priceQuotes         PriceQuote[]            @relation("PriceQuoteActor")
+  notifications       Notification[]
+  disputesRaised      Dispute[]               @relation("DisputeRaiser")
+  disputesResolved    Dispute[]               @relation("DisputeResolver")
+  refundsRequested    Refund[]                @relation("RefundRequester")
+  refundsApproved     Refund[]                @relation("RefundApprover")
+  reviewsWritten      Review[]                @relation("ReviewAuthor")
+  reviewsReceived     Review[]                @relation("ReviewSubject")
+  reportsFiled        Report[]                @relation("ReportReporter")
+  reportsResolved     Report[]                @relation("ReportResolver")
+  auditLogs           AuditLog[]
+  riskAssessments     RiskAssessment[]
+  sellerVerifications SellerVerification[]    @relation("SellerVerificationReviewer")
+  couponVerifications CouponVerification[]    @relation("CouponVerificationReviewer")
+  feeConfigs          FeeConfig[]
+  pricingConfigs      PricingConfig[]
+  featureFlagsUpdated FeatureFlag[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model UserRole {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  role   Role
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@index([role])
+  @@map("user_roles")
+}
+
+model UserProfile {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @unique @db.Uuid
+  city         String?
+  state        String?
+  pincode      String?
+  avatarUrl    String?
+  marketingOptIn Boolean @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model UserSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  tokenHash      String    @unique
+  csrfHash       String
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  lastUsedAt     DateTime  @default(now())
+  mfaVerifiedAt  DateTime?
+  ipHash         String?
+  userAgent      String?
+  createdAt      DateTime  @default(now())
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("email_verification_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model SellerProfile {
+  id                     String          @id @default(uuid()) @db.Uuid
+  userId                 String          @unique @db.Uuid
+  displayName            String
+  bio                    String?
+  legalName              String
+  businessName           String?
+  panEncrypted           String
+  panLast4               String
+  addressLine1           String
+  city                   String
+  state                  String
+  pincode                String
+  dateOfBirth            DateTime
+  kycStatus              SellerKycStatus @default(PENDING)
+  kycProviderReference   String?
+  rejectionReason        String?
+  verifiedAt             DateTime?
+  onboardedAt            DateTime          @default(now())
+  ratingSum              Int               @default(0)
+  ratingCount            Int               @default(0)
+  completedSales         Int               @default(0)
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+  user                   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verifications          SellerVerification[]
+  settlements            Settlement[]
+  payouts                SellerPayout[]
+
+  @@index([kycStatus])
+  @@map("seller_profiles")
+}
+
+model SellerVerification {
+  id                String           @id @default(uuid()) @db.Uuid
+  sellerId          String           @db.Uuid
+  status            SellerKycStatus
+  providerReference String?
+  reviewerId        String?          @db.Uuid
+  reason            String?
+  automatedChecks   Json?
+  createdAt          DateTime        @default(now())
+  reviewedAt         DateTime?
+  seller            SellerProfile    @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  reviewer          User?            @relation("SellerVerificationReviewer", fields: [reviewerId], references: [id])
+
+  @@index([sellerId, createdAt])
+  @@index([status])
+  @@map("seller_verifications")
+}
+
+model Brand {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  slug        String   @unique
+  logoUrl     String?
+  description String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  coupons     Coupon[]
+
+  @@index([active])
+  @@map("brands")
+}
+
+model Category {
+  id                 String   @id @default(uuid()) @db.Uuid
+  name               String   @unique
+  slug               String   @unique
+  description        String?
+  pricingFactorBps   Int      @default(5500)
+  active             Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  coupons            Coupon[]
+
+  @@index([active])
+  @@map("categories")
+}
+
+model CouponPolicy {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String
+  type      PolicyType
+  value     String
+  reason    String
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now())
+
+  @@index([type, active])
+  @@map("coupon_policies")
+}
+
+model Coupon {
+  id                      String        @id @default(uuid()) @db.Uuid
+  sellerId                String        @db.Uuid
+  brandId                 String        @db.Uuid
+  categoryId              String        @db.Uuid
+  title                   String
+  slug                    String        @unique
+  description             String
+  type                    CouponType
+  faceValuePaise          Int
+  maxDiscountPaise        Int?
+  minPurchasePaise        Int?
+  discountPercentBps      Int?
+  realizableBenefitPaise  Int
+  potentialSavingsPaise   Int
+  expiryAt                DateTime
+  eligibilityType         EligibilityType
+  eligibilityDetails      String?
+  restrictions            String?
+  status                  CouponStatus  @default(DRAFT)
+  codeEncrypted           String
+  codeHash                String        @unique
+  transferabilityAttestedAt DateTime?
+  submittedAt             DateTime?
+  approvedAt              DateTime?
+  publishedAt             DateTime?
+  soldAt                  DateTime?
+  suspendedReason         String?
+  riskScore               Int           @default(0)
+  riskLevel               RiskLevel     @default(LOW)
+  riskReasons             Json?
+  salesCount              Int           @default(0)
+  viewsCount              Int           @default(0)
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+  deletedAt               DateTime?
+
+  seller          User                @relation("CouponSeller", fields: [sellerId], references: [id])
+  brand           Brand               @relation(fields: [brandId], references: [id])
+  category        Category            @relation(fields: [categoryId], references: [id])
+  listing         CouponListing?
+  proofs          CouponProof[]
+  verifications   CouponVerification[]
+  restrictionItems CouponRestriction[]
+  reservations    CouponReservation[]
+  orders          Order[]
+  priceQuotes     PriceQuote[]
+  priceHistory    PriceHistory[]
+  riskAssessments RiskAssessment[]
+  reports         Report[]
+
+  @@index([status, publishedAt])
+  @@index([brandId, status])
+  @@index([categoryId, status])
+  @@index([sellerId, status])
+  @@index([expiryAt])
+  @@index([riskLevel, status])
+  @@index([status, potentialSavingsPaise])
+  @@map("coupons")
+}
+
+model CouponListing {
+  id                     String        @id @default(uuid()) @db.Uuid
+  couponId               String        @unique @db.Uuid
+  status                 ListingStatus @default(DRAFT)
+  askingPricePaise       Int
+  minAcceptablePayoutPaise Int?
+  suggestedPricePaise    Int?
+  pricingModelVersion    String?
+  publishedAt            DateTime?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+  coupon                 Coupon        @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  orders                 Order[]
+
+  @@index([status])
+  @@map("coupon_listings")
+}
+
+model CouponProof {
+  id             String    @id @default(uuid()) @db.Uuid
+  couponId       String    @db.Uuid
+  kind           ProofKind
+  storageKey     String    @unique
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  sha256         String
+  reviewedAt     DateTime?
+  rejectedReason String?
+  createdAt      DateTime  @default(now())
+  coupon         Coupon    @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@index([couponId])
+  @@index([sha256])
+  @@map("coupon_proofs")
+}
+
+model CouponVerification {
+  id              String                @id @default(uuid()) @db.Uuid
+  couponId        String                @db.Uuid
+  reviewerId      String?               @db.Uuid
+  decision        VerificationDecision?
+  reason          String?
+  sellerMessage   String?
+  automatedChecks Json?
+  riskScore       Int?
+  riskLevel       RiskLevel?
+  createdAt       DateTime              @default(now())
+  reviewedAt      DateTime?
+  coupon          Coupon                @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  reviewer        User?                 @relation("CouponVerificationReviewer", fields: [reviewerId], references: [id])
+
+  @@index([couponId, createdAt])
+  @@index([decision])
+  @@map("coupon_verifications")
+}
+
+model CouponRestriction {
+  id       String  @id @default(uuid()) @db.Uuid
+  couponId String  @db.Uuid
+  key      String
+  value    String?
+  coupon   Coupon  @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@index([couponId])
+  @@map("coupon_restrictions")
+}
+
+model CouponReservation {
+  id        String            @id @default(uuid()) @db.Uuid
+  couponId  String            @db.Uuid
+  orderId   String            @unique @db.Uuid
+  buyerId   String            @db.Uuid
+  status    ReservationStatus @default(ACTIVE)
+  expiresAt DateTime
+  createdAt DateTime          @default(now())
+  releasedAt DateTime?
+  coupon    Coupon            @relation(fields: [couponId], references: [id])
+  buyer     User              @relation(fields: [buyerId], references: [id])
+  order     Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([couponId, status])
+  @@index([status, expiresAt])
+  @@map("coupon_reservations")
+}
+
+model PriceQuote {
+  id                String         @id @default(uuid()) @db.Uuid
+  couponId          String?        @db.Uuid
+  actorId           String?        @db.Uuid
+  quoteType         PriceQuoteType
+  inputSnapshot     Json
+  outputSnapshot    Json
+  suggestedPricePaise Int?
+  listingPricePaise Int?
+  buyerTotalPaise   Int?
+  sellerNetPaise    Int?
+  modelVersion      String
+  expiresAt         DateTime
+  createdAt         DateTime       @default(now())
+  coupon            Coupon?        @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  actor             User?          @relation("PriceQuoteActor", fields: [actorId], references: [id])
+
+  @@index([couponId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("price_quotes")
+}
+
+model PriceHistory {
+  id           String      @id @default(uuid()) @db.Uuid
+  couponId     String      @db.Uuid
+  pricePaise   Int
+  source       PriceSource
+  modelVersion String?
+  actorId      String?     @db.Uuid
+  createdAt    DateTime    @default(now())
+  coupon       Coupon      @relation(fields: [couponId], references: [id], onDelete: Cascade)
+
+  @@index([couponId, createdAt])
+  @@map("price_history")
+}
+
+model FeeConfig {
+  id                  String   @id @default(uuid()) @db.Uuid
+  version             Int      @unique @default(autoincrement())
+  name                String
+  sellerCommissionBps Int
+  buyerServiceFeeBps  Int
+  taxBps              Int
+  active              Boolean  @default(false)
+  notes               String?
+  createdById         String?  @db.Uuid
+  createdAt           DateTime @default(now())
+  createdBy           User?    @relation(fields: [createdById], references: [id])
+  orders              Order[]
+
+  @@index([active])
+  @@map("fee_configs")
+}
+
+model PricingConfig {
+  id                       String   @id @default(uuid()) @db.Uuid
+  version                  Int      @unique @default(autoincrement())
+  name                     String
+  minPricePercentBps       Int
+  maxPricePercentBps       Int
+  newListingDemandFactorBps Int
+  demandStepBps            Int      @default(200)
+  minDemandFactorBps       Int
+  maxDemandFactorBps       Int
+  expiryTiers              Json
+  restrictionFactorBps     Json
+  active                   Boolean  @default(false)
+  notes                    String?
+  createdById              String?  @db.Uuid
+  createdAt                DateTime @default(now())
+  createdBy                User?    @relation(fields: [createdById], references: [id])
+
+  @@index([active])
+  @@map("pricing_configs")
+}
+
+model Order {
+  id                        String        @id @default(uuid()) @db.Uuid
+  orderNumber               String        @unique
+  buyerId                   String        @db.Uuid
+  sellerId                  String        @db.Uuid
+  couponId                  String        @db.Uuid
+  listingId                 String        @db.Uuid
+  status                    OrderStatus   @default(CREATED)
+  listingPricePaise         Int
+  buyerServiceFeePaise      Int
+  taxOnBuyerFeePaise        Int
+  buyerTotalPaise           Int
+  sellerCommissionPaise     Int
+  taxOnCommissionPaise      Int
+  sellerNetPaise            Int
+  platformGrossRevenuePaise Int
+  taxTotalPaise             Int
+  feeConfigId               String?       @db.Uuid
+  feeSnapshot               Json
+  priceSnapshot             Json
+  idempotencyKey            String?
+  paidAt                    DateTime?
+  deliveredAt               DateTime?
+  completedAt               DateTime?
+  cancelledAt               DateTime?
+  settlementEligibleAt      DateTime?
+  deliveryNote              String?
+  createdAt                 DateTime      @default(now())
+  updatedAt                 DateTime      @updatedAt
+  buyer                     User          @relation("OrderBuyer", fields: [buyerId], references: [id])
+  seller                    User          @relation("OrderSeller", fields: [sellerId], references: [id])
+  coupon                    Coupon        @relation(fields: [couponId], references: [id])
+  listing                   CouponListing @relation(fields: [listingId], references: [id])
+  feeConfig                 FeeConfig?    @relation(fields: [feeConfigId], references: [id])
+  reservation               CouponReservation?
+  item                      OrderItem?
+  payment                   Payment?
+  refunds                   Refund[]
+  dispute                   Dispute?
+  platformFee               PlatformFee?
+  settlement                Settlement?
+  review                    Review?
+  events                    OrderEvent[]
+  reports                   Report[]
+  riskAssessments           RiskAssessment[]
+
+  @@unique([buyerId, idempotencyKey])
+  @@index([buyerId, createdAt])
+  @@index([sellerId, createdAt])
+  @@index([couponId])
+  @@index([status])
+  @@index([settlementEligibleAt])
+  @@map("orders")
+}
+
+model OrderEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @db.Uuid
+  type      String
+  note      String?
+  actorId   String?  @db.Uuid
+  createdAt DateTime @default(now())
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_events")
+}
+
+model OrderItem {
+  id                String   @id @default(uuid()) @db.Uuid
+  orderId           String   @unique @db.Uuid
+  couponId          String   @db.Uuid
+  titleSnapshot     String
+  brandNameSnapshot String
+  faceValuePaise    Int
+  expiryAtSnapshot  DateTime
+  createdAt         DateTime @default(now())
+  order             Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_items")
+}
+
+model Payment {
+  id                String          @id @default(uuid()) @db.Uuid
+  orderId           String          @unique @db.Uuid
+  provider          PaymentProvider
+  providerOrderId   String          @unique
+  providerPaymentId String?         @unique
+  amountPaise       Int
+  status            PaymentStatus   @default(CREATED)
+  idempotencyKey    String          @unique
+  capturedAt        DateTime?
+  failureReason     String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  order             Order           @relation(fields: [orderId], references: [id])
+  refunds           Refund[]
+
+  @@index([provider, status])
+  @@index([createdAt])
+  @@map("payments")
+}
+
+model PaymentWebhookEvent {
+  id              String                      @id @default(uuid()) @db.Uuid
+  provider        PaymentProvider
+  providerEventId String
+  eventType       String
+  payload         Json
+  signatureValid  Boolean
+  status          PaymentProviderEventStatus  @default(RECEIVED)
+  attempts        Int                         @default(0)
+  lastError       String?
+  processedAt     DateTime?
+  createdAt       DateTime                    @default(now())
+
+  @@unique([provider, providerEventId])
+  @@index([status, createdAt])
+  @@map("payment_webhook_events")
+}
+
+model Refund {
+  id              String       @id @default(uuid()) @db.Uuid
+  orderId         String       @db.Uuid
+  paymentId       String       @db.Uuid
+  amountPaise     Int
+  status          RefundStatus @default(REQUESTED)
+  reason          String
+  requestedById   String?      @db.Uuid
+  approvedById    String?      @db.Uuid
+  providerRefundId String?     @unique
+  idempotencyKey  String       @unique
+  failureReason   String?
+  createdAt       DateTime     @default(now())
+  processedAt     DateTime?
+  order           Order        @relation(fields: [orderId], references: [id])
+  payment         Payment      @relation(fields: [paymentId], references: [id])
+  requestedBy     User?        @relation("RefundRequester", fields: [requestedById], references: [id])
+  approvedBy      User?        @relation("RefundApprover", fields: [approvedById], references: [id])
+
+  @@index([orderId, status])
+  @@index([status])
+  @@map("refunds")
+}
+
+model Dispute {
+  id             String        @id @default(uuid()) @db.Uuid
+  orderId        String        @unique @db.Uuid
+  raisedById     String        @db.Uuid
+  reason         String
+  description    String
+  status         DisputeStatus @default(OPEN)
+  resolutionNote String?
+  resolvedById   String?       @db.Uuid
+  createdAt      DateTime      @default(now())
+  resolvedAt     DateTime?
+  order          Order         @relation(fields: [orderId], references: [id])
+  raisedBy       User          @relation("DisputeRaiser", fields: [raisedById], references: [id])
+  resolvedBy     User?         @relation("DisputeResolver", fields: [resolvedById], references: [id])
+
+  @@index([status, createdAt])
+  @@map("disputes")
+}
+
+model LedgerAccount {
+  id            String              @id @default(uuid()) @db.Uuid
+  code          String              @unique
+  name          String
+  type          LedgerAccountType
+  normalBalance LedgerNormalBalance
+  createdAt     DateTime            @default(now())
+  entries       LedgerEntry[]
+
+  @@map("ledger_accounts")
+}
+
+model LedgerTransaction {
+  id             String                @id @default(uuid()) @db.Uuid
+  type           LedgerTransactionType
+  referenceType  String
+  referenceId    String
+  description    String
+  idempotencyKey String                @unique
+  reversalOfId   String?               @unique @db.Uuid
+  createdAt      DateTime              @default(now())
+  entries        LedgerEntry[]
+  reversalOf     LedgerTransaction?    @relation("Reversals", fields: [reversalOfId], references: [id])
+  reversal       LedgerTransaction?    @relation("Reversals")
+
+  @@index([referenceType, referenceId])
+  @@index([createdAt])
+  @@map("ledger_transactions")
+}
+
+model LedgerEntry {
+  id              String            @id @default(uuid()) @db.Uuid
+  transactionId   String            @db.Uuid
+  accountId       String            @db.Uuid
+  debitPaise      Int               @default(0)
+  creditPaise     Int               @default(0)
+  createdAt       DateTime          @default(now())
+  transaction     LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  account         LedgerAccount     @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([transactionId])
+  @@index([accountId, createdAt])
+  @@map("ledger_entries")
+}
+
+model PlatformFee {
+  id                        String   @id @default(uuid()) @db.Uuid
+  orderId                   String   @unique @db.Uuid
+  sellerCommissionPaise     Int
+  buyerServiceFeePaise      Int
+  taxOnBuyerFeePaise        Int
+  taxOnCommissionPaise      Int
+  platformGrossRevenuePaise Int
+  configSnapshot            Json
+  createdAt                 DateTime @default(now())
+  order                     Order    @relation(fields: [orderId], references: [id])
+
+  @@map("platform_fees")
+}
+
+model Settlement {
+  id                 String           @id @default(uuid()) @db.Uuid
+  orderId            String           @unique @db.Uuid
+  sellerId           String           @db.Uuid
+  amountPaise        Int
+  status             SettlementStatus @default(NOT_ELIGIBLE)
+  eligibleAt         DateTime
+  processedAt        DateTime?
+  providerTransferId String?          @unique
+  failureReason      String?
+  createdAt          DateTime         @default(now())
+  order              Order            @relation(fields: [orderId], references: [id])
+  seller             SellerProfile    @relation(fields: [sellerId], references: [id])
+  payout             SellerPayout?
+
+  @@index([sellerId, status])
+  @@index([status, eligibleAt])
+  @@map("settlements")
+}
+
+model SellerPayout {
+  id                 String       @id @default(uuid()) @db.Uuid
+  sellerId           String       @db.Uuid
+  settlementId       String       @unique @db.Uuid
+  amountPaise        Int
+  status             PayoutStatus @default(CREATED)
+  providerTransferId String?      @unique
+  failureReason      String?
+  createdAt          DateTime     @default(now())
+  processedAt        DateTime?
+  seller             SellerProfile @relation(fields: [sellerId], references: [id])
+  settlement         Settlement    @relation(fields: [settlementId], references: [id])
+
+  @@index([sellerId, status])
+  @@map("seller_payouts")
+}
+
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @db.Uuid
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model Review {
+  id         String       @id @default(uuid()) @db.Uuid
+  orderId    String       @unique @db.Uuid
+  authorId   String       @db.Uuid
+  subjectId  String       @db.Uuid
+  rating     Int
+  comment    String?
+  status     ReviewStatus @default(PUBLISHED)
+  createdAt  DateTime     @default(now())
+  order      Order        @relation(fields: [orderId], references: [id])
+  author     User         @relation("ReviewAuthor", fields: [authorId], references: [id])
+  subject    User         @relation("ReviewSubject", fields: [subjectId], references: [id])
+
+  @@index([subjectId, status])
+  @@map("reviews")
+}
+
+model Report {
+  id           String       @id @default(uuid()) @db.Uuid
+  reporterId   String       @db.Uuid
+  couponId     String?      @db.Uuid
+  orderId      String?      @db.Uuid
+  reason       String
+  details      String
+  status       ReportStatus @default(OPEN)
+  resolvedById String?      @db.Uuid
+  createdAt    DateTime     @default(now())
+  resolvedAt   DateTime?
+  reporter     User         @relation("ReportReporter", fields: [reporterId], references: [id])
+  resolvedBy   User?        @relation("ReportResolver", fields: [resolvedById], references: [id])
+  coupon       Coupon?      @relation(fields: [couponId], references: [id])
+  order        Order?       @relation(fields: [orderId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("reports")
+}
+
+model RiskAssessment {
+  id        String    @id @default(uuid()) @db.Uuid
+  couponId  String?   @db.Uuid
+  orderId   String?   @db.Uuid
+  userId    String?   @db.Uuid
+  score     Int
+  level     RiskLevel
+  reasons   Json
+  createdAt DateTime  @default(now())
+  coupon    Coupon?   @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id])
+  order     Order?    @relation(fields: [orderId], references: [id])
+
+  @@index([couponId])
+  @@index([level, createdAt])
+  @@map("risk_assessments")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorId     String?  @db.Uuid
+  actorEmail  String?
+  action      String
+  entityType  String
+  entityId    String
+  before      Json?
+  after       Json?
+  ipHash      String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+  actor       User?    @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model FeatureFlag {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  description String
+  enabled     Boolean  @default(false)
+  payload     Json?
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  updatedBy   User?    @relation(fields: [updatedById], references: [id])
+
+  @@map("feature_flags")
+}
+
+model OutboxEvent {
+  id            String       @id @default(uuid()) @db.Uuid
+  type          String
+  aggregateType String
+  aggregateId   String
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  availableAt   DateTime     @default(now())
+  processedAt   DateTime?
+  lastError     String?
+  createdAt     DateTime     @default(now())
+
+  @@index([status, availableAt])
+  @@map("outbox_events")
+}
+
+model JobLock {
+  name        String   @id
+  lockedUntil DateTime
+  lockedBy    String
+  updatedAt   DateTime @updatedAt
+
+  @@map("job_locks")
+}

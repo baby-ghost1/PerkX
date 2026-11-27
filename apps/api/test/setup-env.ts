@@ -1,0 +1,9 @@
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = 'postgresql://perkx:perkx@localhost:5432/perkx_test?schema=public';
+process.env.APP_URL = 'http://localhost:3000';
+process.env.CORS_ORIGINS = 'http://localhost:3000';
+process.env.COUPON_ENCRYPTION_KEY = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=';
+process.env.COUPON_CODE_PEPPER = 'test-pepper-for-unit-tests-only';
+process.env.SESSION_COOKIE_SECRET = 'test-session-secret';
+process.env.PAYMENT_WEBHOOK_SECRET = 'test-webhook-secret';
+process.env.PAYMENT_PROVIDER = 'sandbox';

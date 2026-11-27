@@ -1,0 +1,40 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# builds
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# environment and secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# runtime data
+var/
+uploads/
+tmp/
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# testing
+test-results/
+playwright-report/
+blob-report/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Prisma local artifacts
+apps/api/prisma/*.db
